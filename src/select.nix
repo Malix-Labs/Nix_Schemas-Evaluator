@@ -12,8 +12,7 @@
 derivationsAdapter: resolvedFlake: allSchemas:
 {
   # Target system filter (e.g. "x86_64-linux"). When null, all systems are preserved.
-  # Defaults to builtins.currentSystem when evaluated impurely, or null.
-  system ? (builtins.currentSystem or null),
+  system ? null,
   # Paths filter forwarded to derivationsAdapter
   paths ? null,
   # Safe mode forwarded to derivationsAdapter

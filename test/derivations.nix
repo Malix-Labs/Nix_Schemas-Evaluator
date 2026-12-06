@@ -93,6 +93,24 @@ let
           isDrv = true;
         };
       };
+
+    # 6. Flat select adapter defaults to system = null (preserves all systems)
+    testSelectDefaultPreservesAllSystems =
+      let
+        selectedFlat = evaluator.select { };
+      in
+      {
+        expr = {
+          hasHello = selectedFlat ? "packages.x86_64-linux.hello";
+          hasHelloArm = selectedFlat ? "packages.aarch64-linux.hello";
+          hasHelloDarwin = selectedFlat ? "packages.aarch64-darwin.hello";
+        };
+        expected = {
+          hasHello = true;
+          hasHelloArm = true;
+          hasHelloDarwin = true;
+        };
+      };
   };
 
   results = lib.mapAttrs (
