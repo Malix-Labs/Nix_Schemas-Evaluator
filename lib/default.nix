@@ -4,6 +4,7 @@
   optionToDoc ? null,
   frameworkDescriptors ? { },
   pkgs ? null,
+  knownSystems ? nixpkgs.lib.systems.doubles.all,
 }:
 /**
   Nix Schemas Evaluator library entry point.
@@ -23,6 +24,7 @@ let
       optionToDoc
       frameworkDescriptors
       pkgs
+      knownSystems
       ;
   };
 in

@@ -1,6 +1,7 @@
 {
   lib,
   evaluation ? import ./evaluation.nix { inherit lib; },
+  knownSystems ? lib.systems.doubles.all,
 }:
 /**
   Raw Derivation Collector for Builders (CI, nix-fast-build, nix-eval-jobs, Hydra).
@@ -31,7 +32,7 @@ resolvedFlake: allSchemas:
   system ? null,
 }:
 let
-  inherit (evaluation) buildPathTrie mkPathChecker knownSystems;
+  inherit (evaluation) buildPathTrie mkPathChecker;
 
   pathTrie = if paths != null then buildPathTrie paths else null;
   isPathRequested = mkPathChecker pathTrie;

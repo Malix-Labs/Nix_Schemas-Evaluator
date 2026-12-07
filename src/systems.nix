@@ -1,6 +1,7 @@
 {
   lib,
   evaluation,
+  knownSystems ? lib.systems.doubles.all,
 }:
 /**
   Lazy Target-System Collector for CI Planners and Schedulers.
@@ -19,7 +20,7 @@ inventoryAdapter: resolvedFlake: allSchemas:
   safe ? true,
 }:
 let
-  inherit (evaluation) buildPathTrie mkPathChecker knownSystems;
+  inherit (evaluation) buildPathTrie mkPathChecker;
 
   pathTrie = if paths != null then buildPathTrie paths else null;
   isPathRequested = mkPathChecker pathTrie;

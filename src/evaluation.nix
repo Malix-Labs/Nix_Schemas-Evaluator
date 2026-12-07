@@ -143,11 +143,6 @@ rec {
       lookup pathTrie;
 
   /**
-    All known Nix platform doubles derived dynamically from nixpkgs.lib.systems.
-  */
-  knownSystems = lib.systems.doubles.all;
-
-  /**
     Removes the evaluator internal `__evaluation` sidecar from an attribute set
     so that child iteration never treats `__evaluation` as a child node.
   */

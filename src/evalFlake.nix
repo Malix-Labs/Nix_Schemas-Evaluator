@@ -4,6 +4,7 @@
   optionToDoc ? null,
   frameworkDescriptors ? { },
   pkgs ? null,
+  knownSystems ? nixpkgs.lib.systems.doubles.all,
 }:
 /**
   Flake-family schema adapter exposed as `lib.flake`.
@@ -36,9 +37,9 @@ let
     customOptionToDoc = optionToDoc;
   };
   inventoryAdapter = import ./inventory.nix { inherit lib; };
-  derivationsAdapter = import ./derivations.nix { inherit lib evaluation; };
+  derivationsAdapter = import ./derivations.nix { inherit lib evaluation knownSystems; };
   selectAdapter = import ./select.nix { inherit lib; };
-  systemsAdapter = import ./systems.nix { inherit lib evaluation; };
+  systemsAdapter = import ./systems.nix { inherit lib evaluation knownSystems; };
 
   resolveFlake =
     tf:
