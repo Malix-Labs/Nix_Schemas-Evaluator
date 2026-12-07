@@ -33,6 +33,21 @@ let
     || (node ? forSystems && lib.isList node.forSystems && node.forSystems != [ ])
     || (node ? children && lib.isAttrs node.children && node.children != { });
 
+  hasRequestedMatch =
+    currPath: node:
+    let
+      req = isPathRequested currPath;
+    in
+    if req == "none" || !(lib.isAttrs node) then
+      false
+    else if req == "all" then
+      hasContent node
+    else
+      let
+        children = if node ? children && lib.isAttrs node.children then node.children else { };
+      in
+      lib.any (n: hasRequestedMatch (currPath ++ [ n ]) children.${n}) (lib.attrNames children);
+
   collect =
     currPath: node:
     if isPathRequested currPath == "none" || !(lib.isAttrs node) then
@@ -43,8 +58,7 @@ let
         children = if node ? children && lib.isAttrs node.children then node.children else { };
         childNames = lib.attrNames children;
         fromChildSystems = lib.filter (
-          n:
-          lib.elem n knownSystems && isPathRequested (currPath ++ [ n ]) != "none" && hasContent children.${n}
+          n: lib.elem n knownSystems && hasRequestedMatch (currPath ++ [ n ]) children.${n}
         ) childNames;
         fromChildren = lib.concatMap (
           n: if lib.elem n knownSystems then [ ] else collect (currPath ++ [ n ]) children.${n}

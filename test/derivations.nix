@@ -134,6 +134,15 @@ let
             ]
           ];
         };
+        missingLeaf = evaluator.systems {
+          paths = [
+            [
+              "packages"
+              "x86_64-linux"
+              "does-not-exist"
+            ]
+          ];
+        };
       };
       expected = {
         all = [
@@ -145,6 +154,7 @@ let
         ];
         linuxPkgOnly = [ "x86_64-linux" ];
         darwinPkgOnly = [ "aarch64-darwin" ];
+        missingLeaf = [ ];
       };
     };
   };
