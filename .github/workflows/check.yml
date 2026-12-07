@@ -10,4 +10,4 @@ on:
 jobs:
   checks:
     name: "Checks"
-    uses: Malix-Labs/dotfiles/.github/workflows/check.yml@main
+    uses: Malix-Labs/CIX/.github/workflows/check.yml@main
