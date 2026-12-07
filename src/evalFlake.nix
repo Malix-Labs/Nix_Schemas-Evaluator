@@ -38,6 +38,7 @@ let
   inventoryAdapter = import ./inventory.nix { inherit lib; };
   derivationsAdapter = import ./derivations.nix { inherit lib evaluation; };
   selectAdapter = import ./select.nix { inherit lib; };
+  systemsAdapter = import ./systems.nix { inherit lib evaluation; };
 
   resolveFlake =
     tf:
@@ -109,6 +110,11 @@ let
         Flat derivation selector adapter for nix-fast-build and nix-eval-jobs.
       */
       select = selectAdapter derivationsAdapter resolved allSchemas;
+
+      /**
+        Lazy target-system collector for CI planners and schedulers.
+      */
+      systems = systemsAdapter inventoryAdapter resolved allSchemas;
     };
 in
 mkConstructor

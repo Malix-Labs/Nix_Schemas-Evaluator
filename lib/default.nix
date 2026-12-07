@@ -41,4 +41,13 @@ in
       `lib.select { } flakeOutputs`
   */
   select = opts: flakeOutputs: (evalFlakeModule { targetFlake = flakeOutputs; }).select opts;
+
+  /**
+    Lazy target-system collector returning a sorted list of Nix system strings.
+    Can be used as:
+      `lib.systems { paths = [ [ "nixosConfigurations" ] ]; } flakeOutputs`
+    or directly without options:
+      `lib.systems { } flakeOutputs`
+  */
+  systems = opts: flakeOutputs: (evalFlakeModule { targetFlake = flakeOutputs; }).systems opts;
 }

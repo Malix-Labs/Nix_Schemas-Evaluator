@@ -111,6 +111,42 @@ let
           hasHelloDarwin = true;
         };
       };
+
+    # 7. Lazy systems collector returns sorted systems and respects paths filter
+    testSystemsCollector = {
+      expr = {
+        all = evaluator.systems { };
+        linuxPkgOnly = evaluator.systems {
+          paths = [
+            [
+              "packages"
+              "x86_64-linux"
+              "hello"
+            ]
+          ];
+        };
+        darwinPkgOnly = evaluator.systems {
+          paths = [
+            [
+              "packages"
+              "aarch64-darwin"
+              "hello"
+            ]
+          ];
+        };
+      };
+      expected = {
+        all = [
+          "aarch64-darwin"
+          "aarch64-linux"
+          "riscv64-linux"
+          "x86_64-darwin"
+          "x86_64-linux"
+        ];
+        linuxPkgOnly = [ "x86_64-linux" ];
+        darwinPkgOnly = [ "aarch64-darwin" ];
+      };
+    };
   };
 
   results = lib.mapAttrs (
