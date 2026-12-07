@@ -26,14 +26,7 @@ let
 
   inv = inventoryAdapter resolvedFlake allSchemas { inherit safe; };
 
-  knownSystems = [
-    "x86_64-linux"
-    "aarch64-linux"
-    "x86_64-darwin"
-    "aarch64-darwin"
-    "i686-linux"
-    "riscv64-linux"
-  ];
+  knownSystems = lib.systems.doubles.all;
 
   hasContent =
     node:
