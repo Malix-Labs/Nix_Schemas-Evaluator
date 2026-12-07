@@ -31,7 +31,7 @@ resolvedFlake: allSchemas:
   system ? null,
 }:
 let
-  inherit (evaluation) buildPathTrie mkPathChecker;
+  inherit (evaluation) buildPathTrie mkPathChecker knownSystems;
 
   pathTrie = if paths != null then buildPathTrie paths else null;
   isPathRequested = mkPathChecker pathTrie;
@@ -106,14 +106,6 @@ let
             null
         else if invNode ? children && lib.isAttrs invNode.children then
           let
-            knownSystems = [
-              "x86_64-linux"
-              "aarch64-linux"
-              "x86_64-darwin"
-              "aarch64-darwin"
-              "i686-linux"
-              "riscv64-linux"
-            ];
             childNames = lib.attrNames invNode.children;
             filteredChildNames =
               if system != null && lib.any (n: lib.elem n knownSystems) childNames then

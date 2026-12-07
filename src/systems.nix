@@ -19,14 +19,12 @@ inventoryAdapter: resolvedFlake: allSchemas:
   safe ? true,
 }:
 let
-  inherit (evaluation) buildPathTrie mkPathChecker;
+  inherit (evaluation) buildPathTrie mkPathChecker knownSystems;
 
   pathTrie = if paths != null then buildPathTrie paths else null;
   isPathRequested = mkPathChecker pathTrie;
 
   inv = inventoryAdapter resolvedFlake allSchemas { inherit safe; };
-
-  knownSystems = lib.systems.doubles.all;
 
   hasContent =
     node:
