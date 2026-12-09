@@ -97,14 +97,15 @@
             shellcheck.enable = true;
             statix.enable = true;
             deadnix.enable = true;
-            markdownlint = {
+            actionlint.enable = true;
+            markdownlint-cli2 = {
               enable = true;
               excludes = [
                 "^LICENSE\\.md$"
                 "^\\.github/.*"
                 "^docs/PLAN\\.md$"
               ];
-              settings.configuration = {
+              settings.configuration.config = {
                 MD013 = false;
                 MD026 = false;
                 MD034 = false;
