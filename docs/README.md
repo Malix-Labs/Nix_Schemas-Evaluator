@@ -1,143 +1,207 @@
-# [@Malix-Labs](https://github.com/Malix-Labs) Own [Repository Template](https://docs.github.com/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template)
+# Nix Schemas Evaluator
 
-After creating a repository from the [@Malix-Labs](https://github.com/Malix-Labs) [repository template](https://docs.github.com/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template), this file is to be cleared.
-It is accessible online at <https://github.com/Malix-Labs/Template#readme>
+Nix Schemas Evaluator is a pure, lazy, and failure-tolerant evaluation and projection library for Nix Flakes and Nix Schemas (such as the DeterminateSystems [`flake-schemas`](https://github.com/DeterminateSystems/flake-schemas) protocol).
 
-## Usage
+---
 
-1. [ ] [Create a repository from this template](https://docs.github.com/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template#creating-a-repository-from-a-template)
-2. [ ] Search "`github.com/Malix-Labs/<REPOSITORY>`" and replace all "`<REPOSITORY>`" by the Repository name
-3. [ ] Apply [GitHub settings & rulesets](https://github.com/Malix-Labs/Template-Infra) (either via Terranix + OpenTofu or `nix run github:Malix-Labs/Template-Infra -- Malix-Labs/<REPOSITORY>`)
+## 1. Architecture Overview & Public Contract
 
-Companion repositories:
+The public library entrypoint is target-bound, resolving the flake once per constructor invocation to ensure that all views share the same resolved flake attribute set, input mappings, and lazy Nix heap within one expression without re-evaluation:
 
-- [Malix-Labs/Template-Nix](https://github.com/Malix-Labs/Template-Nix): reusable `flake-parts` formatting, linting, and devShell defaults
-- [Malix-Labs/Template-Infra](https://github.com/Malix-Labs/Template-Infra): reusable Terranix + OpenTofu modules and single-repo bootstrapper for GitHub settings and rulesets
-- [Malix-Labs/remplate](https://github.com/Malix-Labs/remplate): single-root Git template syncing CLI & reusable GitHub Workflow
+```nix
+lib.flake = { targetFlake }:
+{
+  # 1. Pure lazy schema descriptor tree (flake-schemas protocol compliant)
+  inventory = {
+    safe ? true;
+  }: ...;
 
-## Features
+  # 2. Materialized JSON-serializable manifest (for search, indexers, IDEs)
+  manifest = {
+    paths ? null;      # null | listOf attrPath, where attrPath = [String]
+    options ? true;     # boolean
+    safe ? true;        # boolean
+  }: ...;
 
-### Branching
+  # 3. Raw derivation collector (for builders: nix-fast-build, nix-eval-jobs, Hydra, CI)
+  derivations = {
+    paths ? null;      # null | listOf attrPath, where attrPath = [String]
+    safe ? true;        # boolean
+  }: ...;
+};
+```
 
-Inspired by [Trunk-Based Development](https://trunkbaseddevelopment.com/) / [GitHub Flow](https://docs.github.com/get-started/using-github/github-flow)
+---
 
-- **Default (`main`/`master`)**: the single source of truth, fully protected
-- **Issues (`issue/*`)**: short-lived branches for individual issues
-- **Archives (`archive/**/*`)**: branches for archival purposes
-- **Releases (`release/*`)**: branches for preparing a release
-	- **Releases' Issues (`release/*/issue/*`)**: issue work scoped under a specific release
-	- **Releases' Archives (`release/*/archive/**/*`)**: archival work scoped under a specific release
+## 2. Core Design Rationale & Background
 
-### Tags
+### 2.1 Relationship to `devour-flake` and the NixOS-Search Extraction
 
-Optimized for [Continuous Deployment (CD)](https://wikipedia.org/wiki/Continuous_deployment)
+This project is the spiritual successor to [`srid/devour-flake`](https://github.com/srid/devour-flake/), particularly addressing [issue #8](https://github.com/srid/devour-flake/issues/8#issuecomment-5255485040). `devour-flake` was created to solve a pressing CI and build orchestration challenge: collecting all buildable derivations across arbitrary flake outputs into a single build graph.
 
-Using [Semantic Versioning (SemVer)](https://semver.org/) _(current: [v2](https://semver.org/spec/v2.0.0.html))_
+Simultaneously, the search engine behind [search.nixos.org](https://search.nixos.org) required extracting flake metadata, package descriptions, licenses, and module options from untrusted or partially broken flakes without aborting evaluation on the first caught throw. This led to an evaluator prototype in `NixOS/nixos-search` (PRs #1486 and #1489).
 
-Each push to the default branch should be tagged with a SemVer Tag
+Nix Schemas Evaluator extracts these concerns into a clean, standalone library. It unifies:
 
-Non-SemVer Tags are not encouraged (at least not for long-lived purposes) but allowed
+1. Pure flake output discovery (`inventory`);
+2. Safe, JSON-serializable data extraction for search engines and IDEs (`manifest`);
+3. Direct Nix-native raw derivation collection for CI schedulers (`derivations`).
 
-### GitHub Releases
+### 2.2 Why `inventory`, `manifest`, and `derivations` are Separate Views
 
-Optimized for [Continuous Deployment (CD)](https://wikipedia.org/wiki/Continuous_deployment)
+A single monolithic output representation cannot satisfy divergent consumer requirements:
 
-Each SemVer Tag pushed to the default branch is meant to be released
+- **`inventory` (Strict Upstream Drop-in Compliance — Approach A)**: Downstream tools like `nix flake show` or Flakestry map over child keys to discover flake outputs. Injecting evaluator-specific sidecars (like `__evaluation`) inside `children` breaks these tools by treating metadata as package names. Furthermore, computing parent status aggregates in `inventory` would force evaluation of all leaves, destroying laziness. Therefore, `inventory` strictly adheres to `flake-schemas` metadata (`what`, `shortDescription`, `derivationAttrPath`, `forSystems`, `evalChecks`).
+- **`manifest` (Enriched Data Projection)**: Search indexers (Elasticsearch), language servers, and web frontends require fully materialized JSON records containing package names, versions, system platforms, output names, and structured `meta`. Raw derivations cannot be exported directly to JSON because they contain functions, builders, and strings with store contexts. `manifest` explicitly projects these fields and attaches deterministic failure sentinels (`_type = "error"`).
+- **`derivations` (Raw Builder Collection)**: Build schedulers (`nix-fast-build`, `nix-eval-jobs`, `nix build`, Hydra) cannot consume JSON records; they need the live, unstripped Nix derivation thunk (`type = "derivation"`, `drvPath`, and output paths). `derivations` collects these raw objects while preserving the flake's output hierarchy.
 
-### Deployments
+### 2.3 Input Metadata and the Role of `nix flake metadata`
 
-Optimized for [Continuous Deployment (CD)](https://wikipedia.org/wiki/Continuous_deployment)
+Input metadata and dependency resolution are handled authoritatively by the Nix CLI via `nix flake metadata --json`. The evaluator deliberately does not duplicate lock-file parsing or invent an evaluated inputs view:
 
-Each GitHub Release is meant to be deployed
+- **Flake Outputs Focus**: The evaluator's core responsibility is output schema discovery, materialization, and derivation collection.
+- **Native Resolution**: In Nix, resolved inputs are already natively available on `targetFlake.inputs` when needed; external consumers needing root commit hashes, store locations, or lock graph inspection use `nix flake metadata --json`.
 
-Deployments are meant to be executed from a pipeline (preferably GitHub Workflow) triggered by the GitHub Deployments
+### 2.4 Why `evalModules` Alone is Insufficient
 
-### [Rulesets](https://docs.github.com/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets)
+`lib.modules.evalModules` evaluates and merges module graphs when given a complete assembly recipe:
 
-Managed declaratively via [Malix-Labs/Template-Infra](https://github.com/Malix-Labs/Template-Infra):
+- which entrypoint to load;
+- which module system's `evalModules` and extended library to use (e.g. Home Manager's `stdlib-extended.nix`);
+- which `class` and `specialArgs` are required.
 
-| Type | Name | Status | Bypass | Targets | Rules |
-| --- | --- | --- | --- | --- | --- |
-| Branch | Archives | Active | <ul><li>Repository admin _(Role)_ - Always allow</li><li>Maintainer _(Role)_ - Always allow</li><li>Dependabot _(App • github)_ - Always allow _(opt-in)_</li></ul> | <ul><li>+ `archive/**/*`</li><li>+ `release/*/archive/**/*`</li></ul> | <ul><li>Restrict updates</li><li>Restrict deletions</li><li>Block force pushes</li></ul> |
-| Branch | Issues | Active | <ul><li>Repository admin _(Role)_ - Always allow</li><li>Maintainer _(Role)_ - Always allow</li><li>Dependabot _(App • github)_ - Always allow _(opt-in)_</li></ul> | <ul><li>+ `issue/*`</li><li>+ `release/*/issue/*`</li></ul> | <ul><li>Restrict creations</li><li>Restrict deletions</li><li>Block force pushes</li></ul> |
-| Branch | Production - Constructive | Active | <ul><li>Repository admin _(Role)_ - Always allow</li><li>Maintainer _(Role)_ - Allow for pull requests only</li><li>Dependabot _(App • github)_ - Always allow _(opt-in)_</li></ul> | <ul><li>+ Default</li><li>+ `release/*`</li></ul> | <ul><li>Restrict creations</li><li>Require signed commits</li><li>Require a pull request before merging<ul><li>Required approvals: 0</li><li>Dismiss stale pull request approvals when new commits are pushed</li><li>Require review from Code Owners</li><li>Require approval of the most recent reviewable push</li><li>Require conversation resolution before merging</li></ul></li><li>Require code scanning results<ul><li>CodeQL - High or higher - Errors</li></ul></li></ul> |
-| Branch | Production - Destructive | Active | <ul><li>Repository admin _(Role)_ - Always allow</li></ul> | <ul><li>+ Default</li><li>+ `release/*`</li></ul> | <ul><li>Restrict deletions</li><li>Block force pushes</li></ul> |
-| Tag | Semantic Versioning - Constructive | Active | <ul><li>Repository admin _(Role)_</li><li>Maintainer _(Role)_</li><li>Dependabot _(App • github)_ _(opt-in)_</li></ul> | <ul><li>+ `v[0-9]*`</li></ul> | <ul><li>Restrict creations</li><li>Restrict updates</li><li>Require signatures</li></ul> |
-| Tag | Semantic Versioning - Destructive | Active | <ul><li>Repository admin _(Role)_</li></ul> | <ul><li>+ `v[0-9]*`</li></ul> | <ul><li>Restrict deletions</li><li>Block force pushes</li></ul> |
+Nix itself does not infer these recipes from an arbitrary flake output. Flake-schemas describes that an output is shaped like a module, but does not define how to merge it. Nix Schemas Evaluator bridges this gap using thin native-framework descriptors (`src/options.nix`) for NixOS, Home Manager, and nix-darwin while using Nix to perform the actual module evaluation.
 
-### [GitHub Issue Types](https://docs.github.com/issues/tracking-your-work-with-issues/using-issues/managing-issue-types-in-an-organization)
+### 2.5 Why Nixpkgs Does Not Already Provide This Evaluator
 
-Configured at the account/organization level:
+Nixpkgs provides foundational primitives (`lib.modules.evalModules`, `lib.tryEval`, `lib.attrsets`), but deliberately avoids prescribing external metadata wire formats, search index schemas, or flake traversal policies. Flake output conventions are defined upstream by DeterminateSystems `flake-schemas` and RFCs, not the Nixpkgs library. This repository unifies those primitives into a reusable library.
 
-| Name | Description | Color |
-| --- | --- | --- |
-| Bug | Undesirable Behavior | Orange |
-| Feature | New Functionality | Green |
-| Update | | Yellow |
-| Enhancement | Work on Existing Functionality | Blue |
-| Deprecation | | Red |
+### 2.6 The Direct-Nix-CLI Alternative and Its Tradeoffs
 
-### GitHub Issue Fields
+One alternative is direct CLI orchestration (`nix eval --json <target>#<attr>`).
 
-Configured at the account/organization level (Public, Single Select, pinned to all issue types):
+- **Tradeoffs**: Invoking the CLI for each output incurs substantial process spawning overhead, repeatedly re-evaluates the flake, and loses Nix lazy values, functions, and string context at the JSON boundary.
+- **Role of the CLI**: Host tools may invoke `nix flake metadata --json` for canonical resolved URLs and process stderr, but core schema traversal and evaluation remain native to Nix.
 
-| Field | Options |
+### 2.7 Roles and Limitations of `nil` and `nixd`
+
+- **`nil`**: A syntax and AST-oriented language server. It parses Nix source into syntax trees to provide formatting, completions, and diagnostics without evaluating the flake. It cannot discover resolved inputs, computed option types, or dynamic module evaluations.
+- **`nixd`**: An evaluation-backed language server. It evaluates specific expressions on demand to power documentation lookups and code completions. However, its request-response cycle is an interactive editor protocol, not a batch manifest extraction standard.
+- Neither tool is a runtime dependency of this project. The evaluator remains pure, inspectable, and compatible with both tools.
+
+### 2.8 Prior Art for Option Documentation
+
+| Project | Role & Tradeoff |
 | --- | --- |
-| Effort | Extreme, Hard, Medium, Easy, Trivial |
-| Priority | Urgent, High, Medium, Low, Minor |
+| Nixpkgs `lib.options.optionToDoc` (PR #553364) | **Selected & Supported**. Projects evaluated module options into a nested documentation tree, nesting submodule options under `"*"`. |
+| `optionAttrSetToDocList` | **Rejected**. Legacy flat projection (`[ { name = "boot.loader.grub.enable"; ... } ]`). Exposing both would create ambiguity. |
+| `nixos-render-docs` | Downstream renderer for manual generation; not an option evaluator. |
+| `nmd` | Documentation renderer for Home Manager; not an evaluation engine. |
+| `optnix` | Multi-framework TUI search tool; consumer application. |
 
-### [GitHub Milestones](https://docs.github.com/issues/using-labels-and-milestones-to-track-work/creating-and-editing-milestones-for-issues-and-pull-requests)
+### 2.9 The `_type = "error"` Sentinel and Causal Path Chain
 
-- "v1.0.0"
+In safe mode (`safe = true`), evaluation failures must be captured without aborting evaluation.
 
-### [GitHub Issue and Pull Request Template](https://docs.github.com/communities/using-templates-to-encourage-useful-issues-and-pull-requests/about-issue-and-pull-request-templates)
+#### Leaf Failure Representation (Alternative 5B)
 
-### [GitHub Project Template](https://docs.github.com/issues/planning-and-tracking-with-projects/managing-your-project/managing-project-templates-in-your-organization#copying-a-project-as-a-template)
+A failed value is replaced by a typed error object:
 
-The best starting [GitHub project template](https://docs.github.com/issues/planning-and-tracking-with-projects/managing-your-project/managing-project-templates-in-your-organization#copying-a-project-as-a-template) for any project scale
+```json
+{
+  "_type": "error",
+  "kind": "evaluation",
+  "message": "failed to evaluate field"
+}
+```
 
-### [GitHub Discussions Sections & Categories](https://docs.github.com/discussions/managing-discussions-for-your-community/managing-categories-for-discussions)
+Atomic failure kinds:
 
-#### Sections
+- `evaluation`: Caught evaluation throw or abort.
+- `non_serializable`: Value cannot be represented in JSON (e.g. functions).
+- `typing`: Value does not match expected schema type.
+- `missing_attribute`: Explicitly requested attribute does not exist.
+- `checks`: Schema `evalChecks` evaluated to false.
 
-| Name | Emoji | Categories |
-| --- | --- | --- |
-| Development | 🧑‍💻 | None |
-| Usage | ✔️ | None |
+#### Causal Ancestor Propagation
 
-#### Categories
+Parent containers attach an `__evaluation` sidecar:
 
-| Name | Emoji | Description | Format | Section |
-| --- | --- | --- | --- | --- |
-| Announcements | 📣 | | Announcement | None |
-| General | 💬 | | Open-ended discussion | None |
-| Questions | ❔ | | Question / Answer | None |
-| Poll | 🗳️ | | Poll | None |
+```json
+"__evaluation": {
+  "status": "partial",
+  "failures": [
+    { "child": "bad", "kind": "cascade" }
+  ]
+}
+```
 
-### [GitHub Discussion Category Form](https://docs.github.com/discussions/managing-discussions-for-your-community/creating-discussion-category-forms)
+Ancestors point only to their immediate failed child (`child = "bad"`) with `kind = "cascade"`. This forms a navigable one-hop causal chain (`root -> intermediate -> leaf`) without duplicating nested error messages or creating quadratic path arrays. Passing nodes carry no `__evaluation` sidecar.
 
-### GitHub Actions
+### 2.10 Selected-Manifest Path Selection Contract
 
-- **CI (`build.yml`, `check.yml`, `hestia-gc.yml`)**: Nix build, flake checks, and cache GC via [Malix-Labs/CIX](https://github.com/Malix-Labs/CIX)
-- **Template Sync (`remplate.yml`)**: Daily upstream template sync via [Malix-Labs/remplate](https://github.com/Malix-Labs/remplate)
+When `paths` is specified (e.g. `paths = [ [ "packages" "x86_64-linux" "hello" ] ]`):
 
-Planned:
+1. Only requested subtrees are evaluated.
+2. Omitted siblings are neither evaluated nor reported as failures.
+3. Invalid requested paths receive deterministic `missing_attribute` error objects.
+4. Overlapping paths share prefix evaluation without re-evaluation.
+5. Path selectors strictly use string lists (`[String]`); dotted strings are unsupported because Nix attribute names may contain literal dots.
 
-- On issue create:
-	- [ ] [Create a branch named as the issue ID and link it to the created issue](https://docs.github.com/issues/tracking-your-work-with-issues/creating-a-branch-for-an-issue)
-		- On first commit push to this branch:
-			- [ ] Create a [draft pull request](https://docs.github.com/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/changing-the-stage-of-a-pull-request#marking-a-pull-request-as-ready-for-review) to the [parent issue](https://docs.github.com/issues/managing-your-tasks-with-tasklists/about-tasklists#about-tasklists-and-issue-hierarchy:~:text=You%20can%20create-,parent,-and%20child%20relationships) if any, else `main`
-- On push to `main`:
-	- [ ] Create a [draft release](https://docs.github.com/repositories/releasing-projects-on-github/managing-releases-in-a-repository#:~:text=release%20later%2C%20click-,Save%20draft,-.%20You%20can%20then) with a tag annotated with the latest semver tag incremented by one patch
+### 2.11 The Lazy and Performance Model
 
-### GitHub Files
+Nix is lazy. The evaluator is designed to preserve laziness:
 
-Fully featured with GitHub community health and configuration files (account/org-wide defaults can be hosted in a `.github` repository such as [Malix-Labs/.github](https://github.com/Malix-Labs/.github)).
+- `lib.flake { targetFlake }` resolves the flake once and creates closures sharing the same heap.
+- `inventory` only evaluates child names when keys are requested (`builtins.attrNames`).
+- `options = true` in `manifest` only evaluates options when module outputs are actually traversed.
+- Raw derivation collection dereferences derivation thunks without triggering builds.
 
-### GitHub Settings
+---
 
-Managed declaratively via [Malix-Labs/Template-Infra](https://github.com/Malix-Labs/Template-Infra) (non-default settings applied on top of GitHub's defaults):
+## 3. Usage Guide
 
-- **Features**: Discussions enabled, Wiki disabled
-- **Pull Requests**: Merge commit title `PR_TITLE` with blank body, auto-merge enabled, always suggest updating PR branches, automatically delete head branches
-- **Security**: Vulnerability alerts (Dependabot alerts) enabled
+### 3.1 Using as a Flake Input
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    evaluator.url = "github:Malix-Labs/Nix_Schemas-Evaluator";
+  };
+
+  outputs = { self, nixpkgs, evaluator }:
+    let
+      targetFlake = "github:NixOS/nixpkgs";
+      ev = evaluator.lib.flake { inherit targetFlake; };
+    in
+    {
+      # Discover output names lazily
+      schemaTree = ev.inventory { safe = true; };
+
+      # Materialize hello package metadata
+      pkgManifest = ev.manifest {
+        paths = [ [ "packages" "x86_64-linux" "hello" ] ];
+      };
+
+      # Collect all buildable derivations for CI
+      ciJobs = ev.derivations { safe = true; };
+    };
+}
+```
+
+### 3.2 Running Checks & Updating Inputs
+
+```bash
+# Run all checks (unit suite + isolated framework matrix partitioned checks)
+nix flake check
+
+# Format repository
+nix fmt
+
+# Update top-level development and library inputs
+nix flake update
+
+# Update isolated test matrix framework fixtures
+nix flake update --flake ./checks
+```
