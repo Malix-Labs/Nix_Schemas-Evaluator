@@ -3,21 +3,36 @@
 
   inputs = {
     nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
+
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
     };
-    systems.url = "github:nix-systems/default";
-    git-hooks-nix = {
-      url = "github:cachix/git-hooks.nix";
-      inputs.nixpkgs.follows = "nixpkgs";
+
+    template-nix = {
+      url = "github:Malix-Labs/Template-Nix";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        flake-parts.follows = "flake-parts";
+      };
     };
+
     flake-schemas.url = "github:DeterminateSystems/flake-schemas";
     nixpkgs-pr553364.url = "github:NixOS/nixpkgs/pull/553364/head";
   };
 
+  nixConfig = {
+    extra-experimental-features = [
+      "nix-command"
+      "flakes"
+      "pipe-operators"
+    ];
+    lint-url-literals = "warn";
+    log-lines = 50;
+  };
+
   outputs =
-    inputs@{ flake-parts, ... }:
+    inputs@{ flake-parts, template-nix, ... }:
     let
       lib-extended =
         if inputs.nixpkgs.lib.options ? optionToDoc then
@@ -31,11 +46,9 @@
       };
     in
     flake-parts.lib.mkFlake { inherit inputs; } {
-      systems = import inputs.systems;
-
       imports = [
-        inputs.flake-parts.flakeModules.partitions
-        inputs.git-hooks-nix.flakeModule
+        flake-parts.flakeModules.partitions
+        template-nix.flakeModules.default
       ];
 
       partitionedAttrs.checks = "fixtures";
@@ -93,26 +106,10 @@
         {
           pre-commit.settings.hooks = {
             shfmt.enable = true;
-            nixfmt.enable = true;
             shellcheck.enable = true;
-            statix.enable = true;
-            deadnix.enable = true;
-            actionlint.enable = true;
-            markdownlint-cli2 = {
-              enable = true;
-              excludes = [
-                "^LICENSE\\.md$"
-                "^\\.github/.*"
-                "^docs/PLAN\\.md$"
-              ];
-              settings.configuration.config = {
-                MD013 = false;
-                MD026 = false;
-                MD034 = false;
-                MD041 = false;
-                MD012 = false;
-              };
-            };
+            rumdl.excludes = [
+              "^docs/PLAN\\.md$"
+            ];
           };
 
           packages = {
@@ -123,8 +120,6 @@
           checks = {
             inherit (config.packages) unit-tests;
           };
-
-          devShells.default = config.pre-commit.devShell;
         };
 
       flake = {
