@@ -32,23 +32,23 @@ The public library contract is:
 ```nix
 lib.flake = { targetFlake }:
 {
-  # 1. Lazy schema descriptor tree (flake-schemas protocol compliant)
-  inventory = {
-    safe ? true;
-  }: ...;
+	# 1. Lazy schema descriptor tree (flake-schemas protocol compliant)
+	inventory = {
+		safe ? true;
+	}: ...;
 
-  # 2. Materialized JSON-serializable manifest (for search, indexers, IDEs)
-  manifest = {
-    paths ? null;     # null | listOf attrPath, where attrPath = [String]
-    options ? true;    # boolean
-    safe ? true;       # boolean
-  }: ...;
+	# 2. Materialized JSON-serializable manifest (for search, indexers, IDEs)
+	manifest = {
+		paths ? null;     # null | listOf attrPath, where attrPath = [String]
+		options ? true;    # boolean
+		safe ? true;       # boolean
+	}: ...;
 
-  # 3. Raw derivation collector (for builders: nix-fast-build, nix-eval-jobs, Hydra, CI)
-  derivations = {
-    paths ? null;     # null | listOf attrPath, where attrPath = [String]
-    safe ? true;       # boolean
-  }: ...;
+	# 3. Raw derivation collector (for builders: nix-fast-build, nix-eval-jobs, Hydra, CI)
+	derivations = {
+		paths ? null;     # null | listOf attrPath, where attrPath = [String]
+		safe ? true;       # boolean
+	}: ...;
 }
 ```
 
@@ -70,22 +70,22 @@ This target-bound design replaces earlier proposals for a separate `lib.flake.ev
 ### 1.3 Parameters and defaults
 
 - `safe` (boolean, default: `true` for all views):
-  - In `safe = true` mode, caught evaluation throws, missing attributes, or broken schema items are intercepted without aborting the entire evaluation graph.
-  - In `safe = false` mode, evaluation is strict: throws propagate immediately with no sidecars or sentinels, useful for CI assertions.
+	- In `safe = true` mode, caught evaluation throws, missing attributes, or broken schema items are intercepted without aborting the entire evaluation graph.
+	- In `safe = false` mode, evaluation is strict: throws propagate immediately with no sidecars or sentinels, useful for CI assertions.
 - `options` (boolean, default: `true` for `manifest`):
-  - In `options = true` mode, evaluated module option documentation trees (`__options`) are attached to applicable module nodes (`nixosModules`, `darwinModules`, `homeManagerModules`).
-  - Because Nix is lazy, `options = true` incurs zero overhead when selecting non-module paths.
-  - `inventory` does not accept an `options` parameter because evaluated options are not part of the `flake-schemas` inventory specification.
+	- In `options = true` mode, evaluated module option documentation trees (`__options`) are attached to applicable module nodes (`nixosModules`, `darwinModules`, `homeManagerModules`).
+	- Because Nix is lazy, `options = true` incurs zero overhead when selecting non-module paths.
+	- `inventory` does not accept an `options` parameter because evaluated options are not part of the `flake-schemas` inventory specification.
 - `paths` (`null | listOf attrPath`, default: `null`):
-  - `null`: materializes the complete output tree.
-  - `[]`: selects nothing.
-  - Non-null values specify a list of attribute paths to materialize.
-  - Each `attrPath` is typed strictly as a list of strings (`[String]`), following the standard Nix convention used by [`lib.attrsets.attrByPath`](https://github.com/NixOS/nixpkgs/blob/master/lib/attrsets.nix) and RFC 145:
-    ```nix
-    paths = [ [ "packages" "x86_64-linux" "hello" ] ];
-    ```
-  - Dotted strings (e.g. `"packages.x86_64-linux.hello"`) are strictly **not supported** in public path selectors, because Nix attribute names can contain literal dots.
-  - Non-negative integer indices are strictly internal for error tracking inside lists; they are not accepted in public `paths`.
+	- `null`: materializes the complete output tree.
+	- `[]`: selects nothing.
+	- Non-null values specify a list of attribute paths to materialize.
+	- Each `attrPath` is typed strictly as a list of strings (`[String]`), following the standard Nix convention used by [`lib.attrsets.attrByPath`](https://github.com/NixOS/nixpkgs/blob/master/lib/attrsets.nix) and RFC 145:
+		```nix
+		paths = [ [ "packages" "x86_64-linux" "hello" ] ];
+		```
+	- Dotted strings (e.g. `"packages.x86_64-linux.hello"`) are strictly **not supported** in public path selectors, because Nix attribute names can contain literal dots.
+	- Non-negative integer indices are strictly internal for error tracking inside lists; they are not accepted in public `paths`.
 
 ## 2. Input metadata: lock-file helper versus Nix CLI metadata
 
@@ -210,18 +210,18 @@ The DeterminateSystems `flake-schemas` specification is a tool protocol designed
 The target-bound constructor exposes three views, with the boundary for `inventory` locked as follows:
 
 1. **`inventory` (Locked: Strict upstream drop-in compliance — Approach A)**:
-   - Conforms strictly to DeterminateSystems `flake-schemas`. Returns only the standard descriptive `children` tree and spec-defined metadata (`what`, `shortDescription`, `derivationAttrPath`, `forSystems`, `evalChecks`).
-   - **Laziness preservation**: Merely listing outputs (`builtins.attrNames inventory.packages.x86_64-linux.children`) never forces the underlying derivation or attribute evaluation. Computing aggregate statuses (e.g. `status = "partial"`) at parent containers would require evaluating every single child in the tree, completely destroying Nix's lazy evaluation model for large flakes.
-   - **Collision-free ecosystem compatibility**: Adding evaluator-specific sidecars (like `__evaluation`) inside `children` breaks downstream tools (such as `nix flake show` or `flakestry`) that map over child keys, treating `__evaluation` as a bogus package name.
-   - **Failure signaling via `evalChecks`**: When an attribute throws or fails in safe mode, the node's standard `evalChecks` booleans (e.g. `evalChecks.evaluates = false`) reflect the failure without injecting foreign metadata into the tree. Detailed causal traces, option trees, and materialization belong strictly to `manifest`.
-   - *Alternative B (Enriched inventory)* was rejected because parent status aggregation forces eager evaluation across all outputs and breaks drop-in schema validation.
-   - *Alternative C (Dual exposure)* was rejected to avoid API bloat and maintenance overhead.
+	- Conforms strictly to DeterminateSystems `flake-schemas`. Returns only the standard descriptive `children` tree and spec-defined metadata (`what`, `shortDescription`, `derivationAttrPath`, `forSystems`, `evalChecks`).
+	- **Laziness preservation**: Merely listing outputs (`builtins.attrNames inventory.packages.x86_64-linux.children`) never forces the underlying derivation or attribute evaluation. Computing aggregate statuses (e.g. `status = "partial"`) at parent containers would require evaluating every single child in the tree, completely destroying Nix's lazy evaluation model for large flakes.
+	- **Collision-free ecosystem compatibility**: Adding evaluator-specific sidecars (like `__evaluation`) inside `children` breaks downstream tools (such as `nix flake show` or `flakestry`) that map over child keys, treating `__evaluation` as a bogus package name.
+	- **Failure signaling via `evalChecks`**: When an attribute throws or fails in safe mode, the node's standard `evalChecks` booleans (e.g. `evalChecks.evaluates = false`) reflect the failure without injecting foreign metadata into the tree. Detailed causal traces, option trees, and materialization belong strictly to `manifest`.
+	- *Alternative B (Enriched inventory)* was rejected because parent status aggregation forces eager evaluation across all outputs and breaks drop-in schema validation.
+	- *Alternative C (Dual exposure)* was rejected to avoid API bloat and maintenance overhead.
 
 2. **`manifest` (Enriched data projection)**:
-   A project-owned, JSON-serializable projection designed for external consumers (`nixos-search`, IDEs, indexers). It materializes package metadata, app execution details, and module options into a structured tree with deterministic partial-failure annotations and path-based selection.
+	A project-owned, JSON-serializable projection designed for external consumers (`nixos-search`, IDEs, indexers). It materializes package metadata, app execution details, and module options into a structured tree with deterministic partial-failure annotations and path-based selection.
 
 3. **`derivations` (Raw builder collection)**:
-   A Nix-native projection designed for CI builders (`nix-fast-build`, `nix-eval-jobs`, `nix build`, Hydra). It collects raw derivation objects (`type = "derivation"`, `drvPath`, `outPath`) directly from the schema nodes without stripping derivation internals or converting them to plain JSON records.
+	A Nix-native projection designed for CI builders (`nix-fast-build`, `nix-eval-jobs`, `nix build`, Hydra). It collects raw derivation objects (`type = "derivation"`, `drvPath`, `outPath`) directly from the schema nodes without stripping derivation internals or converting them to plain JSON records.
 
 ---
 
@@ -238,98 +238,98 @@ The representation of failure in safe evaluation mode is **locked to Alternative
 Consider evaluating a flake output with three items:
 ```nix
 custom = {
-  good = { value = 1; };
-  nil  = { value = null; };         # legitimate Nix null
-  bad  = { value = throw "boom"; }; # evaluation failure
+	good = { value = 1; };
+	nil  = { value = null; };         # legitimate Nix null
+	bad  = { value = throw "boom"; }; # evaluation failure
 };
 ```
 
 1. **Candidate 1: `null` plus parent sidecar (`__evaluation`)**
-   ```json
-   {
-     "good": { "value": 1 },
-     "nil":  { "value": null },
-     "bad":  {
-       "value": null,
-       "__evaluation": { "status": "failing", "failures": [{ "child": "value", "kind": "evaluation_failure" }] }
-     }
-   }
-   ```
-   - *Pros*: Preserves standard data types for successful values; no special sentinels at the value position.
-   - *Cons*: Introduces semantic ambiguity: `bad.value` is indistinguishable from `nil.value`. A consumer seeing `null` is forced to inspect parent metadata sidecars on every access just to verify whether the field succeeded as `null` or failed.
+	```json
+	{
+		"good": { "value": 1 },
+		"nil":  { "value": null },
+		"bad":  {
+			"value": null,
+			"__evaluation": { "status": "failing", "failures": [{ "child": "value", "kind": "evaluation_failure" }] }
+		}
+	}
+	```
+	- *Pros*: Preserves standard data types for successful values; no special sentinels at the value position.
+	- *Cons*: Introduces semantic ambiguity: `bad.value` is indistinguishable from `nil.value`. A consumer seeing `null` is forced to inspect parent metadata sidecars on every access just to verify whether the field succeeded as `null` or failed.
 
 2. **Candidate 2: Field omission / non-existence plus ancestor sidecar**
-   ```json
-   {
-     "good": { "value": 1 },
-     "nil":  { "value": null },
-     "bad":  {
-       "__evaluation": { "status": "failing", "failures": [{ "child": "value", "kind": "evaluation_failure" }] }
-     }
-   }
-   ```
-   - *Pros*: No reserved failure sentinel at the leaf; valid attributes remain completely untouched.
-   - *Cons*: `bad ? value` returns `false`. This hides whether `value` was omitted by schema definition or attempted and failed, scoping failure awareness entirely to parent sidecars.
+	```json
+	{
+		"good": { "value": 1 },
+		"nil":  { "value": null },
+		"bad":  {
+			"__evaluation": { "status": "failing", "failures": [{ "child": "value", "kind": "evaluation_failure" }] }
+		}
+	}
+	```
+	- *Pros*: No reserved failure sentinel at the leaf; valid attributes remain completely untouched.
+	- *Cons*: `bad ? value` returns `false`. This hides whether `value` was omitted by schema definition or attempted and failed, scoping failure awareness entirely to parent sidecars.
 
 3. **Candidate 3: Per-value `Result` sum-type wrapper**
-   ```json
-   {
-     "good": { "value": { "status": "ok", "value": 1 } },
-     "nil":  { "value": { "status": "ok", "value": null } },
-     "bad":  { "value": { "status": "error", "error": { "kind": "evaluation_failure" } } }
-   }
-   ```
-   - *Pros*: Formally pure algebraic sum type (`Result<T, E>`), eliminating any ambiguity between presence, absence, and failure.
-   - *Cons*: Completely alters ordinary value shapes; every consumer must unwrap every successful field.
+	```json
+	{
+		"good": { "value": { "status": "ok", "value": 1 } },
+		"nil":  { "value": { "status": "ok", "value": null } },
+		"bad":  { "value": { "status": "error", "error": { "kind": "evaluation_failure" } } }
+	}
+	```
+	- *Pros*: Formally pure algebraic sum type (`Result<T, E>`), eliminating any ambiguity between presence, absence, and failure.
+	- *Cons*: Completely alters ordinary value shapes; every consumer must unwrap every successful field.
 
 4. **Candidate 4: Root/Sidecar error dictionary (GraphQL style `{ data, errors }`)**
-   ```json
-   {
-     "data": { "good": { "value": 1 }, "nil": { "value": null }, "bad": { "value": null } },
-     "errors": { "custom.bad.value": { "kind": "evaluation_failure" } }
-   }
-   ```
-   - *Pros*: Leaves data tree free of failure sentinels.
-   - *Cons*: Requires client-side path index lookups, string concatenation, and decouples errors from the data tree.
+	```json
+	{
+		"data": { "good": { "value": 1 }, "nil": { "value": null }, "bad": { "value": null } },
+		"errors": { "custom.bad.value": { "kind": "evaluation_failure" } }
+	}
+	```
+	- *Pros*: Leaves data tree free of failure sentinels.
+	- *Cons*: Requires client-side path index lookups, string concatenation, and decouples errors from the data tree.
 
 5. **Candidate 5A: Leaf envelope with `__error` sentinel**
-   ```json
-   {
-     "good": { "value": 1 },
-     "nil":  { "value": null },
-     "bad":  {
-       "value": { "__error": { "kind": "evaluation", "message": "boom" } },
-       "__evaluation": { "status": "failing", "failures": [{ "child": "value", "kind": "cascade" }] }
-     }
-   }
-   ```
-   - *Rejected*: In Nix, double-underscore attributes (`__functor`, `__toString`, `__functionArgs`) are reserved exclusively by the C++ engine for evaluator builtins and meta-hooks. Nixpkgs `lib` does not use `__` for data structures.
+	```json
+	{
+		"good": { "value": 1 },
+		"nil":  { "value": null },
+		"bad":  {
+			"value": { "__error": { "kind": "evaluation", "message": "boom" } },
+			"__evaluation": { "status": "failing", "failures": [{ "child": "value", "kind": "cascade" }] }
+		}
+	}
+	```
+	- *Rejected*: In Nix, double-underscore attributes (`__functor`, `__toString`, `__functionArgs`) are reserved exclusively by the C++ engine for evaluator builtins and meta-hooks. Nixpkgs `lib` does not use `__` for data structures.
 
 6. **Candidate 5B: Typed error object with `_type = "error"` (Locked & Selected)**
-   ```json
-   {
-     "good": { "value": 1 },
-     "nil":  { "value": null },
-     "bad":  {
-       "value": {
-         "_type": "error",
-         "kind": "evaluation",
-         "message": "boom"
-       },
-       "__evaluation": {
-         "status": "failing",
-         "failures": [
-           { "child": "value", "kind": "cascade" }
-         ]
-       }
-     }
-   }
-   ```
-   - *Selected*: Follows standard Nixpkgs conventions (`_type = "option"`, `_type = "derivation"`, `_type = "override"`). Nixpkgs itself uses this exact pattern in `lib/types.nix` (`mergeTypes` returns `{ _type = "merge-error"; error = "..."; }` created via `setType`).
-   - Prior art in [Nixpkgs PR #553364](https://github.com/NixOS/nixpkgs/pull/553364) uses `_type = "option"` on leaf documentation nodes to differentiate options from intermediate attrset containers (`node ? _type`).
-   - Prior art in Clan ([`clan-core/lib/jsonschema`](https://git.clan.lol/clan/clan-core/src/branch/main/lib/jsonschema)): Clan generates pure JSON Schema without a safe partial-failure mode, throwing eagerly on error. For safe partial evaluation, `_type = "error"` provides the native discriminator without inventing foreign envelope keys.
-   - Consumers can check `(leaf._type or null) == "error"` or `lib.isType "error" leaf`.
-   - Successful values and legitimate `null` values retain their exact native shapes without unwrapping overhead. Only failed leaves are replaced by this self-describing typed error object.
+	```json
+	{
+		"good": { "value": 1 },
+		"nil":  { "value": null },
+		"bad":  {
+			"value": {
+				"_type": "error",
+				"kind": "evaluation",
+				"message": "boom"
+			},
+			"__evaluation": {
+				"status": "failing",
+				"failures": [
+					{ "child": "value", "kind": "cascade" }
+				]
+			}
+		}
+	}
+	```
+	- *Selected*: Follows standard Nixpkgs conventions (`_type = "option"`, `_type = "derivation"`, `_type = "override"`). Nixpkgs itself uses this exact pattern in `lib/types.nix` (`mergeTypes` returns `{ _type = "merge-error"; error = "..."; }` created via `setType`).
+	- Prior art in [Nixpkgs PR #553364](https://github.com/NixOS/nixpkgs/pull/553364) uses `_type = "option"` on leaf documentation nodes to differentiate options from intermediate attrset containers (`node ? _type`).
+	- Prior art in Clan ([`clan-core/lib/jsonschema`](https://git.clan.lol/clan/clan-core/src/branch/main/lib/jsonschema)): Clan generates pure JSON Schema without a safe partial-failure mode, throwing eagerly on error. For safe partial evaluation, `_type = "error"` provides the native discriminator without inventing foreign envelope keys.
+	- Consumers can check `(leaf._type or null) == "error"` or `lib.isType "error" leaf`.
+	- Successful values and legitimate `null` values retain their exact native shapes without unwrapping overhead. Only failed leaves are replaced by this self-describing typed error object.
 
 #### 5.4.2 Causal child propagation
 Regardless of leaf failure sentinel encoding, non-passing parent containers in `safe = true` mode maintain causal navigation:
@@ -435,9 +435,9 @@ There are two fundamentally different consumer needs regarding flake derivations
 For search engines, indexers, and web frontends, raw derivations cannot be exported directly because they contain implementation details, builders, functions, cyclic references, and non-serializable strings with store context.
 
 - **Explicit package projection (Selected for `manifest`)**: Project exactly:
-  ```text
-  name, pname, version, system, outputs, outputName, meta
-  ```
+	```text
+	name, pname, version, system, outputs, outputName, meta
+	```
 - Recursively materialize `meta` with the shared safe evaluator.
 - Unavailable or failing fields receive the explicit `_type = "error"` sentinel, accompanied by scalar `child` causal links in parent containers.
 - This produces a stable, deterministic, JSON-serializable package record.
@@ -499,10 +499,10 @@ Use the same custom node in the minimal complete fixture for explicit selection 
 
 ```nix
 custom = {
-  children = {
-    good = { value = 1; };
-    bad = { value = throw "bad child"; };
-  };
+	children = {
+		good = { value = 1; };
+		bad = { value = throw "bad child"; };
+	};
 };
 ```
 
@@ -600,16 +600,16 @@ Nix_Schemas-Evaluator/
 │   ├── options.nix                 # module framework descriptor and option tree tests
 │   └── serialization.nix           # JSON boundary and scalar roundtrip tests
 └── docs/
-    ├── README.md
-    └── PLAN.md
+		├── README.md
+		└── PLAN.md
 ```
 
 ### 8.1 The top-level `flake.nix` specification
 The top-level `flake.nix` must remain strictly lightweight:
 - **Inputs**: Only pinned `nixpkgs` (for `lib`) and `flake-schemas` (for base schema definitions). It must **not** import NixOS, Home Manager, or Darwin at the root.
 - **Outputs**:
-  - `lib.flake`: The target-bound constructor (`{ targetFlake }: { inventory, manifest, derivations }`).
-  - `formatter.<system>`: Configured treefmt / nixfmt.
+	- `lib.flake`: The target-bound constructor (`{ targetFlake }: { inventory, manifest, derivations }`).
+	- `formatter.<system>`: Configured treefmt / nixfmt.
 - Heavy framework dependencies (Home Manager, nix-darwin, nix-on-droid, etc.) are strictly quarantined in `checks/flake.nix` to prevent pulling hundreds of megabytes of inputs into consumer flakes.
 
 ### 8.2 Atomic implementation order

@@ -11,23 +11,23 @@ The public library entrypoint is target-bound, resolving the flake once per cons
 ```nix
 lib.flake = { targetFlake }:
 {
-  # 1. Pure lazy schema descriptor tree (flake-schemas protocol compliant)
-  inventory = {
-    safe ? true;
-  }: ...;
+	# 1. Pure lazy schema descriptor tree (flake-schemas protocol compliant)
+	inventory = {
+		safe ? true;
+	}: ...;
 
-  # 2. Materialized JSON-serializable manifest (for search, indexers, IDEs)
-  manifest = {
-    paths ? null;      # null | listOf attrPath, where attrPath = [String]
-    options ? true;     # boolean
-    safe ? true;        # boolean
-  }: ...;
+	# 2. Materialized JSON-serializable manifest (for search, indexers, IDEs)
+	manifest = {
+		paths ? null;      # null | listOf attrPath, where attrPath = [String]
+		options ? true;     # boolean
+		safe ? true;        # boolean
+	}: ...;
 
-  # 3. Raw derivation collector (for builders: nix-fast-build, nix-eval-jobs, Hydra, CI)
-  derivations = {
-    paths ? null;      # null | listOf attrPath, where attrPath = [String]
-    safe ? true;        # boolean
-  }: ...;
+	# 3. Raw derivation collector (for builders: nix-fast-build, nix-eval-jobs, Hydra, CI)
+	derivations = {
+		paths ? null;      # null | listOf attrPath, where attrPath = [String]
+		safe ? true;        # boolean
+	}: ...;
 };
 ```
 
@@ -109,9 +109,9 @@ A failed value is replaced by a typed error object:
 
 ```json
 {
-  "_type": "error",
-  "kind": "evaluation",
-  "message": "failed to evaluate field"
+	"_type": "error",
+	"kind": "evaluation",
+	"message": "failed to evaluate field"
 }
 ```
 
@@ -129,10 +129,10 @@ Parent containers attach an `__evaluation` sidecar:
 
 ```json
 "__evaluation": {
-  "status": "partial",
-  "failures": [
-    { "child": "bad", "kind": "cascade" }
-  ]
+	"status": "partial",
+	"failures": [
+		{ "child": "bad", "kind": "cascade" }
+	]
 }
 ```
 
@@ -165,28 +165,28 @@ Nix is lazy. The evaluator is designed to preserve laziness:
 
 ```nix
 {
-  inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    evaluator.url = "github:Malix-Labs/Nix_Schemas-Evaluator";
-  };
+	inputs = {
+		nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+		evaluator.url = "github:Malix-Labs/Nix_Schemas-Evaluator";
+	};
 
-  outputs = { self, nixpkgs, evaluator }:
-    let
-      targetFlake = "github:NixOS/nixpkgs";
-      ev = evaluator.lib.flake { inherit targetFlake; };
-    in
-    {
-      # Discover output names lazily
-      schemaTree = ev.inventory { safe = true; };
+	outputs = { self, nixpkgs, evaluator }:
+		let
+			targetFlake = "github:NixOS/nixpkgs";
+			ev = evaluator.lib.flake { inherit targetFlake; };
+		in
+		{
+			# Discover output names lazily
+			schemaTree = ev.inventory { safe = true; };
 
-      # Materialize hello package metadata
-      pkgManifest = ev.manifest {
-        paths = [ [ "packages" "x86_64-linux" "hello" ] ];
-      };
+			# Materialize hello package metadata
+			pkgManifest = ev.manifest {
+				paths = [ [ "packages" "x86_64-linux" "hello" ] ];
+			};
 
-      # Collect all buildable derivations for CI
-      ciJobs = ev.derivations { safe = true; };
-    };
+			# Collect all buildable derivations for CI
+			ciJobs = ev.derivations { safe = true; };
+		};
 }
 ```
 
