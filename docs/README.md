@@ -55,11 +55,6 @@ A single monolithic output representation cannot satisfy divergent consumer requ
 - **`manifest` (Enriched Data Projection)**: Search indexers (Elasticsearch), language servers, and web frontends require fully materialized JSON records containing package names, versions, system platforms, output names, and structured `meta`. Raw derivations cannot be exported directly to JSON because they contain functions, builders, and strings with store contexts. `manifest` explicitly projects these fields and attaches deterministic failure sentinels (`_type = "error"`).
 - **`derivations` (Raw Builder Collection)**: Build schedulers (`nix-fast-build`, `nix-eval-jobs`, `nix build`, Hydra) cannot consume JSON records; they need the live, unstripped Nix derivation thunk (`type = "derivation"`, `drvPath`, and output paths). `derivations` collects these raw objects while preserving the flake's output hierarchy.
 
-Because GitHub suppresses downstream `push` workflows for tags pushed with `GITHUB_TOKEN`, repos that trigger deployments or publishes on `v*` tags have two options with `CIX/.github/workflows/release.yml`:
-
-- **Option A (GitHub App token, recommended):** pass `with.environment` (containing `APP_ID`, `CLIENT_ID`, `USER_ID` variables and `PRIVATE_KEY` secret) and `secrets: inherit` so tag pushes fire `on: push: tags: ['v*']` workflows natively.
-- **Option B (no GitHub App):** chain downstream `workflow_call` jobs off `release.yml`'s `released` and `tag` outputs (`needs: release`, `if: needs.release.outputs.released == 'true'`).
-
 ### 2.3 Input Metadata and the Role of `nix flake metadata`
 
 Input metadata and dependency resolution are handled authoritatively by the Nix CLI via `nix flake metadata --json`. The evaluator deliberately does not duplicate lock-file parsing or invent an evaluated inputs view:
